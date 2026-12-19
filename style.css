@@ -84,3 +84,4 @@ dialog{width:min(490px,calc(100% - 28px));padding:0;border:1px solid #383d50;bor
 .table-wrap{position:relative}
 .dialog-heading h2,.empty-state h3{font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
 @media(max-width:720px){.stats-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.stats-grid .summary-card{padding:11px 10px}.stats-grid .summary-label{font-size:11px;margin-bottom:5px}.stats-grid .summary-card strong{font-size:18px}}
+.version-info{margin:16px 0 0;color:var(--muted);font-size:11px;line-height:1.5}

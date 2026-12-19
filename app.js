@@ -1,4 +1,5 @@
 (() => {
+  const APP_VERSION = "v7"; // identique à VERSION dans sw.js
   const STORAGE_KEY = "mes-films-v2", OLD_KEY = "mes-films-v1";
   const MAX_STARS = 4, MAX_SCORE = 5, TOP_N = 10;
   const $ = (id) => document.getElementById(id);
@@ -305,8 +306,31 @@
     await deferredInstallPrompt.userChoice;
     deferredInstallPrompt = null; $("installBtn").hidden = true;
   });
+  /* ---------- Version et mise à jour ---------- */
+  function showVersion() {
+    const el = $("versionInfo");
+    el.textContent = `Version ${APP_VERSION}`;
+    if (window.caches) caches.keys().then(keys => {
+      const mine = keys.find(k => k.startsWith("mes-films-cache-"));
+      if (mine) el.textContent = `Version ${APP_VERSION} · cache ${mine.replace("mes-films-cache-", "")}`;
+    }).catch(() => {});
+  }
+  $("optionsBtn").addEventListener("click", showVersion);
+  $("updateBtn").addEventListener("click", async () => {
+    try {
+      if ("serviceWorker" in navigator) (await navigator.serviceWorker.getRegistrations()).forEach(r => r.unregister());
+      if (window.caches) (await caches.keys()).forEach(k => caches.delete(k));
+    } catch {}
+    setTimeout(() => location.reload(), 300); // vos films (stockés sur l'appareil) ne sont pas touchés
+  });
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
-    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Service worker non disponible", err)));
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (hadController && !reloaded) { reloaded = true; location.reload(); } // nouvelle version : rechargement automatique
+    });
+    window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" })
+      .then(reg => reg.update()).catch(err => console.warn("Service worker non disponible", err)));
   }
   setStars(stars);
   render();
