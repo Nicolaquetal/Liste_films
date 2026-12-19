@@ -1,25 +1,49 @@
 (() => {
-  const STORAGE_KEY = "mes-films-v1";
+  const STORAGE_KEY = "mes-films-v2", OLD_KEY = "mes-films-v1";
+  const MAX_STARS = 4, MAX_SCORE = 5;
   const $ = (id) => document.getElementById(id);
-  const rows = $("filmRows"), dialog = $("filmDialog"), form = $("filmForm");
-  let films = loadFilms(), stars = 3, sortKey = "date", sortDirection = -1;
+  const rows = $("filmRows"), dialog = $("filmDialog"), form = $("filmForm"), statsDialog = $("statsDialog");
+  let films = loadFilms(), stars = 2, sortKey = "date", sortDirection = -1;
   let deferredInstallPrompt = null;
 
+  const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+  const fmt = (n, digits = 2) => Number(n).toLocaleString("fr-FR", { maximumFractionDigits: digits });
+
+  /* ---------- Stockage ---------- */
   function loadFilms() {
-    try { const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); return Array.isArray(data) ? data : []; }
-    catch { return []; }
+    try {
+      const current = localStorage.getItem(STORAGE_KEY);
+      if (current !== null) {
+        const data = JSON.parse(current);
+        return Array.isArray(data) ? data : [];
+      }
+      // Migration unique depuis l'ancien format (étoiles 1-5, note sur 10)
+      const old = JSON.parse(localStorage.getItem(OLD_KEY) || "[]");
+      if (!Array.isArray(old)) return [];
+      const migrated = old.map(f => ({
+        ...f,
+        stars: clamp(Math.round(Number(f.stars) * MAX_STARS / 5) || 0, 0, MAX_STARS),
+        score: clamp(Math.round(Number(f.score)) / 2 || 0, 0, MAX_SCORE)
+      }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+      return migrated;
+    } catch { return []; }
   }
   function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(films)); }
+  function newId() { return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`; }
   function escapeHTML(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   }
   function formatDate(value) {
     if (!value) return "";
-    const [y,m,d] = value.split("-");
+    const [y, m, d] = value.split("-");
     return `${d}/${m}/${y}`;
   }
+  const starsHTML = (n) => `${"★".repeat(n)}<span class="off">${"★".repeat(MAX_STARS - n)}</span>`;
+
+  /* ---------- Liste principale ---------- */
   function render() {
-    const sorted = [...films].sort((a,b) => {
+    const sorted = [...films].sort((a, b) => {
       const av = a[sortKey], bv = b[sortKey];
       return (typeof av === "string" ? av.localeCompare(bv) : av - bv) * sortDirection;
     });
@@ -27,35 +51,35 @@
       <tr>
         <td>${formatDate(escapeHTML(f.date))}</td>
         <td><span class="film-title">${escapeHTML(f.title)}</span></td>
-        <td><span class="stars" aria-label="${f.stars} sur 5">${"★".repeat(f.stars)}<span class="off">${"★".repeat(5-f.stars)}</span></span></td>
-        <td><span class="score-pill">${Number(f.score).toLocaleString("fr-FR")} / 10</span></td>
+        <td><span class="stars" aria-label="${f.stars} sur ${MAX_STARS}">${starsHTML(f.stars)}</span></td>
+        <td><span class="score-pill">${fmt(f.score, 1)} / ${MAX_SCORE}</span></td>
         <td class="comment-cell">${escapeHTML(f.comment)}</td>
         <td><button class="delete-btn" data-delete="${escapeHTML(f.id)}" aria-label="Supprimer ${escapeHTML(f.title)}" title="Supprimer">×</button></td>
       </tr>`).join("");
     $("emptyState").hidden = films.length > 0;
-    $("filmCount").textContent = films.length;
     $("resultCount").textContent = films.length ? `${films.length} film${films.length > 1 ? "s" : ""} enregistré${films.length > 1 ? "s" : ""}` : "Aucun film pour le moment";
-    const avg = films.length ? films.reduce((sum,f) => sum + Number(f.score),0) / films.length : null;
-    $("averageScore").textContent = avg === null ? "—" : `${avg.toLocaleString("fr-FR",{maximumFractionDigits:1})}/10`;
     document.querySelectorAll(".sort-btn").forEach(btn => {
       const active = btn.dataset.sort === sortKey;
       btn.querySelector(".sort-indicator").textContent = active ? (sortDirection === 1 ? "↑" : "↓") : "";
       btn.setAttribute("aria-label", `Trier par ${btn.dataset.sort}${active ? (sortDirection === 1 ? ", croissant" : ", décroissant") : ""}`);
     });
   }
+
+  /* ---------- Formulaire ---------- */
   function setStars(value) {
     stars = value;
     document.querySelectorAll("#starPicker button").forEach(btn => {
-      const active = Number(btn.dataset.star) <= stars;
+      const n = Number(btn.dataset.star);
+      const active = n === 0 ? stars === 0 : n <= stars;
       btn.classList.toggle("active", active);
-      btn.setAttribute("aria-pressed", String(Number(btn.dataset.star) === stars));
+      btn.setAttribute("aria-pressed", String(n === stars));
     });
-    $("starValue").textContent = `${stars} / 5`;
+    $("starValue").textContent = `${stars} / ${MAX_STARS}`;
   }
   function openDialog() {
-    form.reset(); stars = 3; setStars(stars);
+    form.reset(); setStars(2);
     $("filmDate").value = new Date().toLocaleDateString("en-CA");
-    $("filmScore").value = 7;
+    $("filmScore").value = 3.5;
     dialog.showModal();
     $("filmTitle").focus();
   }
@@ -66,7 +90,7 @@
   document.querySelectorAll("#starPicker button").forEach(btn => btn.addEventListener("click", () => setStars(Number(btn.dataset.star))));
   document.querySelectorAll(".sort-btn").forEach(btn => btn.addEventListener("click", () => {
     if (sortKey === btn.dataset.sort) sortDirection *= -1;
-    else { sortKey = btn.dataset.sort; sortDirection = sortKey === "date" ? -1 : -1; }
+    else { sortKey = btn.dataset.sort; sortDirection = -1; }
     render();
   }));
   rows.addEventListener("click", event => {
@@ -80,10 +104,168 @@
     event.preventDefault();
     const date = $("filmDate").value, title = $("filmTitle").value.trim();
     const score = Number($("filmScore").value);
-    if (!date || !title || !Number.isFinite(score) || score < 0 || score > 10) return;
-    films.push({id: (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`), date, title, stars, score, comment: $("filmComment").value.trim()});
+    if (!date || !title || !Number.isFinite(score) || score < 0 || score > MAX_SCORE || (score * 2) % 1 !== 0) {
+      alert("La note doit être comprise entre 0 et 5, par pas de 0,5.");
+      return;
+    }
+    films.push({ id: newId(), date, title, stars, score, comment: $("filmComment").value.trim() });
     save(); render(); dialog.close();
   });
+
+  /* ---------- Statistiques ---------- */
+  const mean = (list) => list.reduce((s, v) => s + Number(v), 0) / list.length;
+  const byBest = (a, b) => b.score - a.score || b.stars - a.stars || b.date.localeCompare(a.date);
+
+  function renderStats() {
+    const body = $("statsBody");
+    if (!films.length) {
+      body.innerHTML = `<p class="stats-empty">Ajoutez quelques films pour voir apparaître vos statistiques.</p>`;
+      return;
+    }
+    const best = [...films].sort(byBest)[0];
+    const counts = Array.from({ length: MAX_SCORE * 2 + 1 }, (_, i) => films.filter(f => f.score === i / 2).length);
+    const maxCount = Math.max(...counts, 1);
+
+    const years = {};
+    films.forEach(f => { (years[f.date.slice(0, 4)] ||= []).push(f); });
+    const yearRows = Object.keys(years).sort().reverse().map(y => {
+      const list = years[y], top = [...list].sort(byBest)[0];
+      return `<div class="year-row">
+        <div class="year-head"><strong>${escapeHTML(y)}</strong>
+          <span class="year-meta">${list.length} film${list.length > 1 ? "s" : ""} · moyenne ${fmt(mean(list.map(f => f.score)), 2)} / ${MAX_SCORE}</span></div>
+        <div class="year-top"><span class="year-label">Top film</span>
+          <span class="film-title">${escapeHTML(top.title)}</span>
+          <span class="score-pill">${fmt(top.score, 1)} / ${MAX_SCORE}</span>
+          <span class="stars" aria-label="${top.stars} sur ${MAX_STARS}">${starsHTML(top.stars)}</span></div>
+      </div>`;
+    }).join("");
+
+    body.innerHTML = `
+      <div class="stats-grid">
+        <div class="summary-card"><span class="summary-label">Films vus</span><strong>${films.length}</strong></div>
+        <div class="summary-card"><span class="summary-label">Note moyenne</span><strong>${fmt(mean(films.map(f => f.score)), 2)}/${MAX_SCORE}</strong></div>
+        <div class="summary-card"><span class="summary-label">Étoiles en moyenne</span><strong>${fmt(mean(films.map(f => f.stars)), 2)}/${MAX_STARS}</strong></div>
+      </div>
+      <div class="year-row best-row">
+        <span class="year-label">Meilleur film, toutes années</span>
+        <div class="year-top"><span class="film-title">${escapeHTML(best.title)}</span>
+          <span class="score-pill">${fmt(best.score, 1)} / ${MAX_SCORE}</span>
+          <span class="year-meta">${formatDate(escapeHTML(best.date))}</span></div>
+      </div>
+      <h3 class="stats-title">Répartition des notes</h3>
+      <div class="dist" role="img" aria-label="Nombre de films par note">
+        ${counts.map((c, i) => `<div class="dist-col"><span class="dist-count">${c || ""}</span><div class="dist-bar" style="height:${Math.round(c / maxCount * 80)}px"></div><span class="dist-label">${fmt(i / 2, 1)}</span></div>`).join("")}
+      </div>
+      <h3 class="stats-title">Par année</h3>
+      ${yearRows}`;
+  }
+  $("statsBtn").addEventListener("click", () => { renderStats(); statsDialog.showModal(); });
+  $("closeStats").addEventListener("click", () => statsDialog.close());
+  statsDialog.addEventListener("click", e => { if (e.target === statsDialog) statsDialog.close(); });
+
+  /* ---------- Export / import CSV ---------- */
+  function toCSV() {
+    const quote = v => { v = String(v ?? ""); return /[";\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
+    const lines = [["date", "titre", "etoiles", "note", "commentaire"]]
+      .concat([...films].sort((a, b) => a.date.localeCompare(b.date))
+        .map(f => [f.date, f.title, f.stars, String(f.score).replace(".", ","), f.comment]))
+      .map(r => r.map(quote).join(";"));
+    return "\ufeff" + lines.join("\r\n") + "\r\n";
+  }
+  function exportCSV() {
+    const blob = new Blob([toCSV()], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = `mes-films-${new Date().toLocaleDateString("en-CA")}.csv`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  function detectDelimiter(text) {
+    const first = text.split(/\r?\n/, 1)[0];
+    const counts = { ";": 0, ",": 0, "\t": 0 };
+    let inQ = false;
+    for (const c of first) { if (c === '"') inQ = !inQ; else if (!inQ && c in counts) counts[c]++; }
+    return Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || ";";
+  }
+  function parseCSV(text, d) {
+    const out = []; let row = [], cell = "", inQ = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inQ) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else inQ = false; }
+        else cell += c;
+      } else if (c === '"' && cell === "") inQ = true;
+      else if (c === d) { row.push(cell); cell = ""; }
+      else if (c === "\n" || c === "\r") {
+        if (c === "\r" && text[i + 1] === "\n") i++;
+        row.push(cell); cell = ""; out.push(row); row = [];
+      } else cell += c;
+    }
+    if (cell !== "" || row.length) { row.push(cell); out.push(row); }
+    return out.filter(r => r.some(x => x.trim() !== ""));
+  }
+  function parseDate(s) {
+    let y, m, d, r;
+    if ((r = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) [, y, m, d] = r;
+    else if ((r = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s))) [, d, m, y] = r;
+    else return null;
+    y = +y; m = +m; d = +d;
+    const t = new Date(y, m - 1, d);
+    if (t.getFullYear() !== y || t.getMonth() !== m - 1 || t.getDate() !== d) return null;
+    return `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  }
+  function importCSV(text) {
+    text = text.replace(/^\ufeff/, "");
+    const data = parseCSV(text, detectDelimiter(text));
+    const norm = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+    const names = { date: ["date"], title: ["titre", "title", "film"], stars: ["etoiles", "etoile", "stars"], score: ["note", "score"], comment: ["commentaire", "comment", "avis"] };
+    let idx = { date: 0, title: 1, stars: 2, score: 3, comment: 4 };
+    if (data.length) {
+      const head = data[0].map(norm);
+      if (head.includes("date") || head.some(h => names.title.includes(h))) {
+        idx = {};
+        for (const k in names) idx[k] = head.findIndex(h => names[k].includes(h));
+        data.shift();
+      }
+    }
+    if (idx.date < 0 || idx.title < 0 || idx.score < 0) throw new Error("Colonnes « date », « titre » et « note » introuvables.");
+    const key = f => [f.date, f.title.toLowerCase(), f.stars, f.score, f.comment].join("|");
+    const known = new Set(films.map(key));
+    let added = 0, duplicates = 0, skipped = 0;
+    for (const r of data) {
+      const g = k => idx[k] >= 0 ? (r[idx[k]] ?? "").trim() : "";
+      const date = parseDate(g("date")), title = g("title").slice(0, 120);
+      const score = Number(g("score").replace(",", "."));
+      const rawStars = g("stars") === "" ? 0 : Number(g("stars").replace(",", "."));
+      if (!date || !title || g("score") === "" || !Number.isFinite(score) || score < 0 || score > MAX_SCORE || !Number.isFinite(rawStars)) { skipped++; continue; }
+      const film = { id: newId(), date, title, stars: clamp(Math.round(rawStars), 0, MAX_STARS), score: Math.round(score * 2) / 2, comment: g("comment").slice(0, 1000) };
+      if (known.has(key(film))) { duplicates++; continue; }
+      known.add(key(film)); films.push(film); added++;
+    }
+    if (added) { save(); render(); }
+    return { added, duplicates, skipped };
+  }
+  $("exportBtn").addEventListener("click", () => {
+    if (!films.length) { alert("Aucun film à exporter pour le moment."); return; }
+    exportCSV();
+  });
+  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importFile").addEventListener("change", async event => {
+    const file = event.target.files[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const { added, duplicates, skipped } = importCSV(await file.text());
+      const parts = [`${added} film${added > 1 ? "s" : ""} importé${added > 1 ? "s" : ""}`];
+      if (duplicates) parts.push(`${duplicates} doublon${duplicates > 1 ? "s" : ""} ignoré${duplicates > 1 ? "s" : ""}`);
+      if (skipped) parts.push(`${skipped} ligne${skipped > 1 ? "s" : ""} invalide${skipped > 1 ? "s" : ""} ignorée${skipped > 1 ? "s" : ""}`);
+      alert(parts.join(", ") + ".");
+    } catch (err) {
+      alert(`Import impossible : ${err.message}`);
+    }
+  });
+
+  /* ---------- Installation PWA ---------- */
   window.addEventListener("beforeinstallprompt", event => {
     event.preventDefault(); deferredInstallPrompt = event; $("installBtn").hidden = false;
   });
@@ -96,5 +278,6 @@
   if ("serviceWorker" in navigator && location.protocol !== "file:") {
     window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(err => console.warn("Service worker non disponible", err)));
   }
+  setStars(stars);
   render();
 })();
