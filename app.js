@@ -3,7 +3,7 @@
   const MAX_STARS = 4, MAX_SCORE = 5;
   const $ = (id) => document.getElementById(id);
   const rows = $("filmRows"), dialog = $("filmDialog"), form = $("filmForm"), statsDialog = $("statsDialog");
-  let films = loadFilms(), stars = 2, sortKey = "date", sortDirection = -1;
+  let films = loadFilms(), stars = 0, sortKey = "date", sortDirection = -1;
   let deferredInstallPrompt = null;
 
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -39,7 +39,10 @@
     const [y, m, d] = value.split("-");
     return `${d}/${m}/${y}`;
   }
-  const starsHTML = (n) => `${"★".repeat(n)}<span class="off">${"★".repeat(MAX_STARS - n)}</span>`;
+  const starsHTML = (n) => n < 0
+    ? `<span class="red">★</span><span class="off">${"★".repeat(MAX_STARS - 1)}</span>`
+    : `${"★".repeat(n)}<span class="off">${"★".repeat(MAX_STARS - n)}</span>`;
+  const starsLabel = (n) => n < 0 ? "étoile rouge" : `${n} sur ${MAX_STARS}`;
 
   /* ---------- Liste principale ---------- */
   function render() {
@@ -51,7 +54,7 @@
       <tr>
         <td>${formatDate(escapeHTML(f.date))}</td>
         <td><span class="film-title">${escapeHTML(f.title)}</span></td>
-        <td><span class="stars" aria-label="${f.stars} sur ${MAX_STARS}">${starsHTML(f.stars)}</span></td>
+        <td><span class="stars" aria-label="${starsLabel(f.stars)}">${starsHTML(f.stars)}</span></td>
         <td><span class="score-pill">${fmt(f.score, 1)} / ${MAX_SCORE}</span></td>
         <td class="comment-cell">${escapeHTML(f.comment)}</td>
         <td><button class="delete-btn" data-delete="${escapeHTML(f.id)}" aria-label="Supprimer ${escapeHTML(f.title)}" title="Supprimer">×</button></td>
@@ -70,14 +73,14 @@
     stars = value;
     document.querySelectorAll("#starPicker button").forEach(btn => {
       const n = Number(btn.dataset.star);
-      const active = n === 0 ? stars === 0 : n <= stars;
+      const active = n === 0 ? stars === 0 : n < 0 ? stars < 0 : n <= stars;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-pressed", String(n === stars));
     });
-    $("starValue").textContent = `${stars} / ${MAX_STARS}`;
+    $("starValue").textContent = stars < 0 ? "Étoile rouge" : `${stars} / ${MAX_STARS}`;
   }
   function openDialog() {
-    form.reset(); setStars(2);
+    form.reset(); setStars(0);
     $("filmDate").value = new Date().toLocaleDateString("en-CA");
     $("filmScore").value = 3.5;
     dialog.showModal();
@@ -136,7 +139,7 @@
         <div class="year-top"><span class="year-label">Top film</span>
           <span class="film-title">${escapeHTML(top.title)}</span>
           <span class="score-pill">${fmt(top.score, 1)} / ${MAX_SCORE}</span>
-          <span class="stars" aria-label="${top.stars} sur ${MAX_STARS}">${starsHTML(top.stars)}</span></div>
+          <span class="stars" aria-label="${starsLabel(top.stars)}">${starsHTML(top.stars)}</span></div>
       </div>`;
     }).join("");
 
@@ -144,7 +147,7 @@
       <div class="stats-grid">
         <div class="summary-card"><span class="summary-label">Films vus</span><strong>${films.length}</strong></div>
         <div class="summary-card"><span class="summary-label">Note moyenne</span><strong>${fmt(mean(films.map(f => f.score)), 2)}/${MAX_SCORE}</strong></div>
-        <div class="summary-card"><span class="summary-label">Étoiles en moyenne</span><strong>${fmt(mean(films.map(f => f.stars)), 2)}/${MAX_STARS}</strong></div>
+        <div class="summary-card"><span class="summary-label">Étoiles rouges</span><strong>${films.filter(f => f.stars < 0).length}</strong></div>
       </div>
       <div class="year-row best-row">
         <span class="year-label">Meilleur film, toutes années</span>
@@ -168,7 +171,7 @@
     const quote = v => { v = String(v ?? ""); return /[";\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
     const lines = [["date", "titre", "etoiles", "note", "commentaire"]]
       .concat([...films].sort((a, b) => a.date.localeCompare(b.date))
-        .map(f => [f.date, f.title, f.stars, String(f.score).replace(".", ","), f.comment]))
+        .map(f => [f.date, f.title, f.stars < 0 ? "rouge" : f.stars, String(f.score).replace(".", ","), f.comment]))
       .map(r => r.map(quote).join(";"));
     return "\ufeff" + lines.join("\r\n") + "\r\n";
   }
@@ -236,9 +239,10 @@
       const g = k => idx[k] >= 0 ? (r[idx[k]] ?? "").trim() : "";
       const date = parseDate(g("date")), title = g("title").slice(0, 120);
       const score = Number(g("score").replace(",", "."));
-      const rawStars = g("stars") === "" ? 0 : Number(g("stars").replace(",", "."));
+      const sv = norm(g("stars"));
+      const rawStars = ["rouge", "red", "r"].includes(sv) ? -1 : sv === "" ? 0 : Number(sv.replace(",", "."));
       if (!date || !title || g("score") === "" || !Number.isFinite(score) || score < 0 || score > MAX_SCORE || !Number.isFinite(rawStars)) { skipped++; continue; }
-      const film = { id: newId(), date, title, stars: clamp(Math.round(rawStars), 0, MAX_STARS), score: Math.round(score * 2) / 2, comment: g("comment").slice(0, 1000) };
+      const film = { id: newId(), date, title, stars: clamp(Math.round(rawStars), -1, MAX_STARS), score: Math.round(score * 2) / 2, comment: g("comment").slice(0, 1000) };
       if (known.has(key(film))) { duplicates++; continue; }
       known.add(key(film)); films.push(film); added++;
     }

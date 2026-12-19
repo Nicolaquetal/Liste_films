@@ -33,3 +33,7 @@ dialog{width:min(490px,calc(100% - 28px));padding:0;border:1px solid #383d50;bor
 .dist-label{font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .stats-btn:focus-visible,.install-btn:focus-visible,.primary-btn:focus-visible,.secondary-btn:focus-visible,.star-picker button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
 @media(max-width:720px){.topbar{height:68px}.topbar>.secondary-btn{padding:10px 12px;font-size:12px}.library-actions{justify-content:flex-start}.dist-label{font-size:9px}.dialog-body{padding:20px}.year-top{gap:8px}}
+/* --- Étoile rouge --- */
+.star-picker button.red-star{color:#5b3a40}
+.star-picker button.red-star.active{color:var(--danger)}
+.stars .red{color:var(--danger)}
