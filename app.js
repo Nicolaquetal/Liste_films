@@ -1,6 +1,6 @@
 (() => {
   const STORAGE_KEY = "mes-films-v2", OLD_KEY = "mes-films-v1";
-  const MAX_STARS = 4, MAX_SCORE = 5;
+  const MAX_STARS = 4, MAX_SCORE = 5, TOP_N = 10;
   const $ = (id) => document.getElementById(id);
   const rows = $("filmRows"), dialog = $("filmDialog"), form = $("filmForm"), statsDialog = $("statsDialog"), optionsDialog = $("optionsDialog"), searchInput = $("searchInput");
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
@@ -57,8 +57,8 @@
       <tr>
         <td>${formatDate(escapeHTML(f.date))}</td>
         <td><span class="film-title">${escapeHTML(f.title)}</span></td>
-        <td><span class="stars" aria-label="${starsLabel(f.stars)}">${starsHTML(f.stars)}</span></td>
         <td><span class="score-pill">${fmt(f.score, 1)} / ${MAX_SCORE}</span></td>
+        <td><span class="stars" aria-label="${starsLabel(f.stars)}">${starsHTML(f.stars)}</span></td>
         <td class="comment-cell">${escapeHTML(f.comment)}</td>
         <td><div class="row-actions"><button class="edit-btn" data-edit="${escapeHTML(f.id)}" aria-label="Modifier ${escapeHTML(f.title)}" title="Modifier">✎</button><button class="delete-btn" data-delete="${escapeHTML(f.id)}" aria-label="Supprimer ${escapeHTML(f.title)}" title="Supprimer">×</button></div></td>
       </tr>`).join("");
@@ -152,16 +152,17 @@
 
     const years = {};
     films.forEach(f => { (years[f.date.slice(0, 4)] ||= []).push(f); });
-    const yearRows = Object.keys(years).sort().reverse().map(y => {
-      const list = years[y], top = [...list].sort(byBest)[0];
-      return `<div class="year-row">
-        <div class="year-head"><strong>${escapeHTML(y)}</strong>
-          <span class="year-meta">${list.length} film${list.length > 1 ? "s" : ""} · moyenne ${fmt(mean(list.map(f => f.score)), 2)} / ${MAX_SCORE}</span></div>
-        <div class="year-top"><span class="year-label">Top film</span>
-          <span class="film-title">${escapeHTML(top.title)}</span>
-          <span class="score-pill">${fmt(top.score, 1)} / ${MAX_SCORE}</span>
-          <span class="stars" aria-label="${starsLabel(top.stars)}">${starsHTML(top.stars)}</span></div>
-      </div>`;
+    const yearRows = Object.keys(years).sort().reverse().map((y, i) => {
+      const list = years[y], top = [...list].sort(byBest).slice(0, TOP_N);
+      return `<details class="year-row"${i === 0 ? " open" : ""}>
+        <summary><strong>${escapeHTML(y)}</strong>
+          <span class="year-meta">${list.length} film${list.length > 1 ? "s" : ""} · moyenne ${fmt(mean(list.map(f => f.score)), 2)} / ${MAX_SCORE}</span></summary>
+        <ol class="top-list" aria-label="Top ${top.length} ${escapeHTML(y)}">${top.map((f, k) => `
+          <li><span class="rk">${k + 1}</span>
+            <span class="tt"><span class="film-title">${escapeHTML(f.title)}</span><span class="stars" aria-label="${starsLabel(f.stars)}">${starsHTML(f.stars)}</span></span>
+            <span class="score-pill">${fmt(f.score, 1)} / ${MAX_SCORE}</span></li>`).join("")}
+        </ol>
+      </details>`;
     }).join("");
 
     body.innerHTML = `
@@ -180,7 +181,7 @@
       <div class="dist" role="img" aria-label="Nombre de films par note">
         ${counts.map((c, i) => `<div class="dist-col"><span class="dist-count">${c || ""}</span><div class="dist-bar" style="height:${Math.round(c / maxCount * 80)}px"></div><span class="dist-label">${fmt(i / 2, 1)}</span></div>`).join("")}
       </div>
-      <h3 class="stats-title">Par année</h3>
+      <h3 class="stats-title">Top ${TOP_N} par année</h3>
       ${yearRows}`;
   }
   $("statsBtn").addEventListener("click", () => { renderStats(); statsDialog.showModal(); });
