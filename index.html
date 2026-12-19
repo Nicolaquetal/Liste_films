@@ -13,20 +13,17 @@
 </head>
 <body>
   <header class="topbar">
-    <button id="statsBtn" class="secondary-btn stats-btn"><span aria-hidden="true">📊</span> Statistiques</button>
-    <button id="addBtn" class="primary-btn"><span aria-hidden="true">＋</span> Ajouter un film</button>
+    <div class="topbar-left">
+      <button id="statsBtn" class="secondary-btn stats-btn"><span aria-hidden="true">📊</span> Statistiques</button>
+      <button id="optionsBtn" class="secondary-btn stats-btn"><span aria-hidden="true">⚙️</span> Options</button>
+    </div>
+    <button id="addBtn" class="primary-btn"><span aria-hidden="true">＋</span> Ajouter<span class="long"> un film</span></button>
   </header>
 
   <main class="container">
     <section class="library">
-      <div class="section-heading">
-        <div><h2>Ma collection</h2><p id="resultCount">Aucun film pour le moment</p></div>
-        <div class="library-actions">
-          <button id="importBtn" class="install-btn" type="button">Importer (CSV)</button>
-          <button id="exportBtn" class="install-btn" type="button">Exporter (CSV)</button>
-          <button id="installBtn" class="install-btn" hidden>Installer l’application</button>
-          <input id="importFile" type="file" accept=".csv,text/csv" hidden>
-        </div>
+      <div id="searchBar" class="search-bar" hidden>
+        <input id="searchInput" type="search" placeholder="Rechercher un titre…" aria-label="Rechercher un titre" autocomplete="off">
       </div>
       <div class="table-wrap">
         <table>
@@ -46,6 +43,7 @@
           <p>Ajoutez le premier film que vous avez vu, ou importez un fichier CSV.</p>
           <button class="primary-btn" id="emptyAddBtn">＋ Ajouter un film</button>
         </div>
+        <p id="noResults" class="no-results" hidden>Aucun film ne correspond à votre recherche.</p>
       </div>
     </section>
     <p class="privacy-note"><span aria-hidden="true">🔒</span> Vos films sont enregistrés uniquement sur cet appareil.</p>
@@ -89,6 +87,20 @@
         <button type="button" class="icon-btn" id="closeStats" aria-label="Fermer">×</button>
       </div>
       <div id="statsBody"></div>
+    </div>
+  </dialog>
+  <dialog id="optionsDialog" class="options-dialog">
+    <div class="dialog-body">
+      <div class="dialog-heading">
+        <div><span class="eyebrow">PARAMÈTRES</span><h2>Options</h2></div>
+        <button type="button" class="icon-btn" id="closeOptions" aria-label="Fermer">×</button>
+      </div>
+      <div class="options-list">
+        <button id="importBtn" class="install-btn" type="button">Importer (CSV)</button>
+        <button id="exportBtn" class="install-btn" type="button">Exporter (CSV)</button>
+        <button id="installBtn" class="install-btn" type="button" hidden>Installer l’application</button>
+        <input id="importFile" type="file" accept=".csv,text/csv" hidden>
+      </div>
     </div>
   </dialog>
   <script src="app.js"></script>

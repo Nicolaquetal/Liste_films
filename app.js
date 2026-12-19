@@ -2,12 +2,13 @@
   const STORAGE_KEY = "mes-films-v2", OLD_KEY = "mes-films-v1";
   const MAX_STARS = 4, MAX_SCORE = 5;
   const $ = (id) => document.getElementById(id);
-  const rows = $("filmRows"), dialog = $("filmDialog"), form = $("filmForm"), statsDialog = $("statsDialog");
-  let films = loadFilms(), stars = 0, sortKey = "date", sortDirection = -1;
-  let deferredInstallPrompt = null;
-
+  const rows = $("filmRows"), dialog = $("filmDialog"), form = $("filmForm"), statsDialog = $("statsDialog"), optionsDialog = $("optionsDialog"), searchInput = $("searchInput");
   const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
   const fmt = (n, digits = 2) => Number(n).toLocaleString("fr-FR", { maximumFractionDigits: digits });
+  const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let films = loadFilms(), stars = 0, editingId = null, sortKey = "date", sortDirection = -1;
+  let deferredInstallPrompt = null;
+
 
   /* ---------- Stockage ---------- */
   function loadFilms() {
@@ -46,7 +47,9 @@
 
   /* ---------- Liste principale ---------- */
   function render() {
-    const sorted = [...films].sort((a, b) => {
+    const terms = fold(searchInput.value).split(/\s+/).filter(Boolean);
+    const visible = terms.length ? films.filter(f => { const t = fold(f.title); return terms.every(w => t.includes(w)); }) : films;
+    const sorted = [...visible].sort((a, b) => {
       const av = a[sortKey], bv = b[sortKey];
       return (typeof av === "string" ? av.localeCompare(bv) : av - bv) * sortDirection;
     });
@@ -57,10 +60,11 @@
         <td><span class="stars" aria-label="${starsLabel(f.stars)}">${starsHTML(f.stars)}</span></td>
         <td><span class="score-pill">${fmt(f.score, 1)} / ${MAX_SCORE}</span></td>
         <td class="comment-cell">${escapeHTML(f.comment)}</td>
-        <td><button class="delete-btn" data-delete="${escapeHTML(f.id)}" aria-label="Supprimer ${escapeHTML(f.title)}" title="Supprimer">×</button></td>
+        <td><div class="row-actions"><button class="edit-btn" data-edit="${escapeHTML(f.id)}" aria-label="Modifier ${escapeHTML(f.title)}" title="Modifier">✎</button><button class="delete-btn" data-delete="${escapeHTML(f.id)}" aria-label="Supprimer ${escapeHTML(f.title)}" title="Supprimer">×</button></div></td>
       </tr>`).join("");
     $("emptyState").hidden = films.length > 0;
-    $("resultCount").textContent = films.length ? `${films.length} film${films.length > 1 ? "s" : ""} enregistré${films.length > 1 ? "s" : ""}` : "Aucun film pour le moment";
+    $("searchBar").hidden = films.length === 0;
+    $("noResults").hidden = films.length === 0 || sorted.length > 0;
     document.querySelectorAll(".sort-btn").forEach(btn => {
       const active = btn.dataset.sort === sortKey;
       btn.querySelector(".sort-indicator").textContent = active ? (sortDirection === 1 ? "↑" : "↓") : "";
@@ -79,15 +83,27 @@
     });
     $("starValue").textContent = stars < 0 ? "Étoile rouge" : `${stars} / ${MAX_STARS}`;
   }
-  function openDialog() {
-    form.reset(); setStars(0);
-    $("filmDate").value = new Date().toLocaleDateString("en-CA");
-    $("filmScore").value = 3.5;
+  function openDialog(film) {
+    editingId = film ? film.id : null;
+    form.reset();
+    $("dialogTitle").textContent = film ? "Modifier le film" : "Ajouter un film";
+    if (film) {
+      setStars(film.stars);
+      $("filmDate").value = film.date;
+      $("filmTitle").value = film.title;
+      $("filmScore").value = film.score;
+      $("filmComment").value = film.comment || "";
+    } else {
+      setStars(0);
+      $("filmDate").value = new Date().toLocaleDateString("en-CA");
+      $("filmScore").value = 3.5;
+    }
     dialog.showModal();
     $("filmTitle").focus();
   }
-  $("addBtn").addEventListener("click", openDialog);
-  $("emptyAddBtn").addEventListener("click", openDialog);
+  $("addBtn").addEventListener("click", () => openDialog());
+  $("emptyAddBtn").addEventListener("click", () => openDialog());
+  dialog.addEventListener("close", () => { editingId = null; });
   $("closeDialog").addEventListener("click", () => dialog.close());
   $("cancelBtn").addEventListener("click", () => dialog.close());
   document.querySelectorAll("#starPicker button").forEach(btn => btn.addEventListener("click", () => setStars(Number(btn.dataset.star))));
@@ -97,6 +113,8 @@
     render();
   }));
   rows.addEventListener("click", event => {
+    const edit = event.target.closest("[data-edit]");
+    if (edit) { const f = films.find(x => x.id === edit.dataset.edit); if (f) openDialog(f); return; }
     const btn = event.target.closest("[data-delete]");
     if (!btn) return;
     const film = films.find(f => f.id === btn.dataset.delete);
@@ -111,7 +129,10 @@
       alert("La note doit être comprise entre 0 et 5, par pas de 0,5.");
       return;
     }
-    films.push({ id: newId(), date, title, stars, score, comment: $("filmComment").value.trim() });
+    const comment = $("filmComment").value.trim();
+    const existing = editingId && films.find(f => f.id === editingId);
+    if (existing) Object.assign(existing, { date, title, stars, score, comment });
+    else films.push({ id: newId(), date, title, stars, score, comment });
     save(); render(); dialog.close();
   });
 
@@ -165,6 +186,10 @@
   $("statsBtn").addEventListener("click", () => { renderStats(); statsDialog.showModal(); });
   $("closeStats").addEventListener("click", () => statsDialog.close());
   statsDialog.addEventListener("click", e => { if (e.target === statsDialog) statsDialog.close(); });
+  $("optionsBtn").addEventListener("click", () => optionsDialog.showModal());
+  $("closeOptions").addEventListener("click", () => optionsDialog.close());
+  optionsDialog.addEventListener("click", e => { if (e.target === optionsDialog) optionsDialog.close(); });
+  searchInput.addEventListener("input", render);
 
   /* ---------- Export / import CSV ---------- */
   function toCSV() {
@@ -251,9 +276,9 @@
   }
   $("exportBtn").addEventListener("click", () => {
     if (!films.length) { alert("Aucun film à exporter pour le moment."); return; }
-    exportCSV();
+    exportCSV(); optionsDialog.close();
   });
-  $("importBtn").addEventListener("click", () => $("importFile").click());
+  $("importBtn").addEventListener("click", () => { optionsDialog.close(); $("importFile").click(); });
   $("importFile").addEventListener("change", async event => {
     const file = event.target.files[0];
     event.target.value = "";

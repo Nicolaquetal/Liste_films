@@ -37,3 +37,16 @@ dialog{width:min(490px,calc(100% - 28px));padding:0;border:1px solid #383d50;bor
 .star-picker button.red-star{color:#5b3a40}
 .star-picker button.red-star.active{color:var(--danger)}
 .stars .red{color:var(--danger)}
+/* --- Bandeau, recherche, édition, options --- */
+.topbar-left{display:flex;gap:8px}
+.search-bar{margin-bottom:16px}
+.search-bar input{padding:12px 14px;font-size:14px}
+.no-results{text-align:center;color:var(--muted);font-size:13px;margin:0;padding:36px 20px}
+.row-actions{display:flex;justify-content:flex-end;gap:2px}
+.edit-btn{border:0;background:transparent;color:#72798a;font-size:17px;line-height:1;cursor:pointer;border-radius:7px;width:30px;height:30px}
+.edit-btn:hover{color:var(--accent2);background:#a78bfa14}
+.edit-btn:focus-visible,.delete-btn:focus-visible{outline:2px solid var(--accent2);outline-offset:1px}
+.options-dialog{width:min(420px,calc(100% - 28px))}
+.options-list{display:grid;gap:10px}
+.options-list .install-btn{text-align:left;padding:14px 16px;font-size:13px}
+@media(max-width:720px){.topbar{padding:0 12px}.topbar .secondary-btn{padding:10px 11px;font-size:12px}.topbar-left{gap:6px}.long{display:none}.edit-btn{font-size:16px}}
